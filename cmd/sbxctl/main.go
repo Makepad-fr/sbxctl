@@ -37,6 +37,12 @@ const help = `Usage:
   sbxctl [--context NAME] volume create NAME
   sbxctl [--context NAME] volume inspect|rm ID
   sbxctl [--context NAME] volume rename ID NAME
+  sbxctl [--context NAME] kit resolve REF [REF ...]
+  sbxctl [--context NAME] secret ls
+  sbxctl [--context NAME] secret create NAME --service SERVICE
+  sbxctl [--context NAME] secret create NAME --host DOMAIN --header HEADER [--format FORMAT]
+  sbxctl [--context NAME] secret inspect|domains ID
+  sbxctl [--context NAME] secret approve ID DOMAIN [DOMAIN ...]
   sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
 
 SSH contexts discover the socket unless --socket is set. Local contexts require --socket.
@@ -71,7 +77,11 @@ func entry() int {
 		}
 		home = filepath.Join(home, ".config")
 	}
-	app := application{contextStore(filepath.Join(home, "sandbox-context")), os.Getenv("SANDBOX_CONTEXT"), os.Stdout, os.Stderr, newClient}
+	app := application{
+		store:      contextStore(filepath.Join(home, "sandbox-context")),
+		envContext: os.Getenv("SANDBOX_CONTEXT"),
+		stdin:      os.Stdin, stdout: os.Stdout, stderr: os.Stderr, newClient: newClient,
+	}
 	code, err := app.run(ctx, os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -90,6 +100,7 @@ func (i interrupted) Error() string { return "interrupted by " + i.String() }
 type application struct {
 	store          contextStore
 	envContext     string
+	stdin          io.Reader
 	stdout, stderr io.Writer
 	newClient      func(sbxctl.Endpoint) (sandboxClient, error)
 }
