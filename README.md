@@ -86,7 +86,7 @@ sbxctl rm dev
 | Inspect or signal processes | `sbxctl process ls dev`, `sbxctl signal dev PROCESS TERM` |
 | Publish and remove a TCP port on the sandbox host | `sbxctl port publish dev 8080`, `sbxctl port ls dev`, `sbxctl port inspect dev 8080`, `sbxctl port rm dev 8080` |
 | Manage persistent volumes | `sbxctl volume create NAME`, `sbxctl volume ls`, `sbxctl volume inspect ID`, `sbxctl volume rename ID NAME`, `sbxctl volume rm ID` |
-| Attach a volume when creating a sandbox | Use `sbxctl create NAME --kit REF --volume /sandbox/path=VOLUME_ID` with a path declared by the kit. |
+| Attach a volume when creating a sandbox | Use `sbxctl create NAME --kit REF --volume /sandbox/path=VOLUME_ID` with an optional volume path declared by the kit. |
 | Inspect a kit or kit combination | `sbxctl kit resolve REF [REF ...]` |
 | Manage stored secrets | `sbxctl secret ls`, `sbxctl secret inspect ID`, `sbxctl secret domains ID`, `sbxctl secret approve ID DOMAIN` |
 
