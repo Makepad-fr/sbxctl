@@ -36,15 +36,24 @@ sbx daemon status
 
 ## Use the CLI
 
-For a remote host, configure a working OpenSSH alias and verify its host key. The SSH account needs access to the daemon socket, and the server needs to allow Unix socket forwarding. Substitute your SSH alias and the socket path **on the remote host**.
+### Save an SSH context
+
+Configure an OpenSSH alias and verify its host key. The SSH account needs access to the daemon socket, and the server needs to allow Unix socket forwarding. Substitute your SSH alias and the socket path **on the remote host**.
 
 ```sh
 SBX_SOCKET=/absolute/path/to/sandboxd.sock
 sbxctl context create build-box --ssh build-box --socket "$SBX_SOCKET"
-sbxctl context use build-box
+```
+
+### Run a command
+
+List your saved contexts, select the host, check its sandbox inventory, and run a command.
+
+```sh
 sbxctl context ls
-sbxctl run -- uname -sm
+sbxctl context use build-box
 sbxctl ls
+sbxctl run -- uname -sm
 ```
 
 sbxctl forwards the API through a temporary OpenSSH connection. The remote host only needs the Docker Sandboxes daemon and SSH. Add `--ssh-config FILE` to use a specific SSH config file. For a local context, leave out `--ssh` and use the local socket path.
