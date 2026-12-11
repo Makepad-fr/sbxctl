@@ -63,21 +63,28 @@ Select a context with `--context NAME` before the command, via `SANDBOX_CONTEXT`
 
 `run` creates a sandbox with no workspace mount or automatic credential binding, streams stdout and stderr separately, returns the guest exit code, and deletes the sandbox. `--kit REF` chooses a kit. `--timeout SECONDS` sets the guest command deadline, which defaults to 60 seconds.
 
-## Manage a persistent sandbox
+## Manage a persistent sandbox over SSH
 
-Use the selected context or pass `--context NAME` before the command. The daemon must be running and expose the relevant SDK features.
+After [saving an SSH context](#save-an-ssh-context), select it and create a named sandbox. The daemon must be running and expose the relevant SDK features.
 
 ```sh
-sbxctl create dev --kit docker.io/sbx/shell:latest
-sbxctl inspect dev
-sbxctl exec dev -- uname -sm
-sbxctl ttl dev 30m
-sbxctl stop dev
-sbxctl start dev
-sbxctl rm dev
+sbxctl context use build-box
+sbxctl create demo
+sbxctl inspect demo
+sbxctl exec demo -- uname -sm
 ```
 
-`create` prints the sandbox ID. Use the ID when multiple sandboxes share a name. `ttl` resets the deadline to the given duration from now.
+`create` prints the sandbox ID. `inspect` shows its status and configuration, and `exec` runs a command inside it. Use the ID when multiple sandboxes share a name. Pass `--kit REF` to choose a workload kit, or `--context NAME` before a command to use a different host.
+
+Stop the sandbox when you’re done for now, start it when you need it again, and remove it when you’re finished with it.
+
+```sh
+sbxctl stop demo
+sbxctl start demo
+sbxctl rm demo
+```
+
+Use `sbxctl ttl demo 30m` to reset its deadline to 30 minutes from now.
 
 | Task | Commands |
 | --- | --- |
