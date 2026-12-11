@@ -1,5 +1,4 @@
-// Package sbxctl lists Docker Sandboxes and runs commands in disposable
-// sandboxes on a local daemon or a daemon reached over OpenSSH.
+// Package sbxctl manages Docker Sandboxes and runs commands on a local daemon or a daemon reached over OpenSSH.
 package sbxctl
 
 import (
@@ -7,13 +6,15 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	sbx "github.com/docker/sandbox-sdk/go"
 )
 
 // Client uses the configured endpoint for each operation. Its zero value is
 // invalid; use NewClient. A client can be used by multiple goroutines.
 type Client struct {
 	endpoint Endpoint
-	local    backend
+	local    *sbx.Client
 }
 
 // NewClient validates the endpoint. Connections are opened on demand.
@@ -29,7 +30,7 @@ func NewClient(endpoint Endpoint) (*Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		client.local = local
+		client.local = local.client
 	}
 	return client, nil
 }
@@ -91,6 +92,16 @@ func (c *Client) Run(ctx context.Context, args []string, options RunOptions) (in
 }
 
 func (c *Client) withBackend(ctx context.Context, action func(backend) error) error {
+	return c.WithSDK(ctx, func(client *sbx.Client) error {
+		return action(sdkBackend{client})
+	})
+}
+
+// WithSDK runs action with the official Go SDK connected to this endpoint.
+// On SSH endpoints the tunnel stays open until action returns. Complete all
+// requests, streams and use of returned resource handles inside the callback.
+// Pass ctx to SDK methods to bound requests and respond to cancellation.
+func (c *Client) WithSDK(ctx context.Context, action func(*sbx.Client) error) error {
 	if c.endpoint.Socket == "" {
 		return errors.New("client must be initialized with NewClient")
 	}
@@ -105,6 +116,6 @@ func (c *Client) withBackend(ctx context.Context, action func(backend) error) er
 		if err != nil {
 			return err
 		}
-		return action(client)
+		return action(client.client)
 	})
 }

@@ -33,10 +33,10 @@ type backend interface {
 type sdkBackend struct{ client *sbx.Client }
 type sdkBox struct{ box *sbx.Sandbox }
 
-func newBackend(socket string) (backend, error) {
+func newBackend(socket string) (sdkBackend, error) {
 	client, err := sbx.NewLocalClient(sbx.WithSocketPath(socket))
 	if err != nil {
-		return nil, err
+		return sdkBackend{}, err
 	}
 	return sdkBackend{client}, nil
 }
