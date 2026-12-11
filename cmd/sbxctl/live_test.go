@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Makepad-fr/sbxctl"
-	"time"
 )
 
 // Run against an isolated daemon so other users' sandbox changes do not affect
@@ -25,8 +25,8 @@ func TestLive(t *testing.T) {
 
 func TestLiveSSH(t *testing.T) {
 	config := sbxctl.Endpoint{Host: os.Getenv("SBXCTL_LIVE_SSH"), Socket: os.Getenv("SBXCTL_LIVE_REMOTE_SOCKET"), SSHConfig: os.Getenv("SBXCTL_LIVE_SSH_CONFIG")}
-	if config.Host == "" || config.Socket == "" {
-		t.Skip("set SBXCTL_LIVE_SSH and SBXCTL_LIVE_REMOTE_SOCKET")
+	if config.Host == "" {
+		t.Skip("set SBXCTL_LIVE_SSH for a live daemon")
 	}
 	verifyLive(t, config)
 }
@@ -37,8 +37,18 @@ func verifyLive(t *testing.T, config sbxctl.Endpoint) {
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	app := application{store: contextStore(t.TempDir()), stdout: &stdout, stderr: &stderr, newClient: newClient}
-	if err := app.store.create("live", config); err != nil {
-		t.Fatal(err)
+	createArgs := []string{"context", "create", "live"}
+	if config.Host != "" {
+		createArgs = append(createArgs, "--ssh", config.Host)
+	}
+	if config.Socket != "" {
+		createArgs = append(createArgs, "--socket", config.Socket)
+	}
+	if config.SSHConfig != "" {
+		createArgs = append(createArgs, "--ssh-config", config.SSHConfig)
+	}
+	if code, err := app.run(ctx, createArgs); code != 0 || err != nil {
+		t.Fatalf("create context: code %d, error %v", code, err)
 	}
 	run := func(args ...string) (int, string, string) {
 		t.Helper()

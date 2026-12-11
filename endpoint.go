@@ -14,15 +14,20 @@ import (
 	"time"
 )
 
-func sshArguments(config Endpoint, local string) []string {
+func sshOptions(config Endpoint) []string {
 	args := []string{}
 	if config.SSHConfig != "" {
 		args = append(args, "-F", config.SSHConfig)
 	}
-	return append(args, "-NT", "-S", "none",
+	return append(args, "-S", "none",
 		"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no",
 		"-o", "ForwardX11=no", "-o", "PermitLocalCommand=no", "-o", "ForkAfterAuthentication=no",
-		"-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=10",
+		"-o", "ConnectTimeout=10")
+}
+
+func sshArguments(config Endpoint, local string) []string {
+	return append(sshOptions(config), "-NT",
+		"-o", "ExitOnForwardFailure=yes",
 		"-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2",
 		"-L", local+":"+config.Socket, "--", config.Host)
 }
@@ -125,13 +130,18 @@ func (config Endpoint) Validate() error {
 	if !filepath.IsAbs(config.Socket) || strings.ContainsAny(config.Socket, "\r\n\x00") {
 		return errors.New("socket requires an absolute Unix socket path")
 	}
-	if config.Host != "" {
-		if !sshHost.MatchString(config.Host) {
-			return errors.New("SSH host requires a hostname or SSH config alias, optionally prefixed with a username")
-		}
-		if strings.ContainsAny(config.Socket, ":%") {
-			return errors.New("remote socket paths cannot contain colons or percent signs")
-		}
+	if err := config.validateSSH(); err != nil {
+		return err
+	}
+	if config.Host != "" && strings.ContainsAny(config.Socket, ":%") {
+		return errors.New("remote socket paths cannot contain colons or percent signs")
+	}
+	return nil
+}
+
+func (config Endpoint) validateSSH() error {
+	if config.Host != "" && !sshHost.MatchString(config.Host) {
+		return errors.New("SSH host requires a hostname or SSH config alias, optionally prefixed with a username")
 	}
 	if config.SSHConfig != "" && (config.Host == "" || !filepath.IsAbs(config.SSHConfig) || strings.ContainsAny(config.SSHConfig, "\r\n\x00")) {
 		return errors.New("SSH config requires an SSH host and an absolute config path")

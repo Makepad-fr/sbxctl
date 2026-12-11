@@ -38,11 +38,10 @@ sbx daemon status
 
 ### Save an SSH context
 
-Configure an OpenSSH alias and verify its host key. The SSH account needs access to the daemon socket, and the server needs to allow Unix socket forwarding. Substitute your SSH alias and the socket path **on the remote host**.
+Configure an OpenSSH alias and verify its host key. The SSH account needs access to the daemon socket, and the server needs to allow Unix socket forwarding. Substitute your SSH alias for `build-box`.
 
 ```sh
-SBX_SOCKET=/absolute/path/to/sandboxd.sock
-sbxctl context create build-box --ssh build-box --socket "$SBX_SOCKET"
+sbxctl context create build-box --ssh build-box
 ```
 
 ### Run a command
@@ -56,7 +55,9 @@ sbxctl ls
 sbxctl run -- uname -sm
 ```
 
-sbxctl forwards the API through a temporary OpenSSH connection. The remote host only needs the Docker Sandboxes daemon and SSH. Add `--ssh-config FILE` to use a specific SSH config file. For a local context, leave out `--ssh` and use the local socket path.
+`context create` runs `sbx daemon status --format json` over SSH and saves the reported socket path. The SSH account needs `sbx` on its path for discovery. Use `--socket PATH` to provide the remote Unix socket explicitly and skip discovery. Add `--ssh-config FILE` to use a specific OpenSSH config file.
+
+For a local context, leave out `--ssh` and provide the local socket with `--socket PATH`.
 
 Select a context with `--context NAME` before the command, via `SANDBOX_CONTEXT`, or with `context use`, in that order. Both list commands support `--json`. Contexts are saved under `$XDG_CONFIG_HOME/sandbox-context` or `~/.config/sandbox-context`.
 
@@ -114,11 +115,11 @@ Run the live CLI integration tests against dedicated daemons. They run a command
 SBXCTL_LIVE_SOCKET=/absolute/path/to/sandboxd.sock \
   go test ./cmd/sbxctl -run '^TestLive$' -v
 
-SBXCTL_LIVE_SSH=build-box SBXCTL_LIVE_REMOTE_SOCKET=/absolute/remote/path/to/sandboxd.sock \
+SBXCTL_LIVE_SSH=build-box \
   go test ./cmd/sbxctl -run '^TestLiveSSH$' -v
 ```
 
-Set `SBXCTL_LIVE_SSH_CONFIG` for an alternate SSH config or `SBXCTL_LIVE_ARCH` to assert the guest architecture.
+Set `SBXCTL_LIVE_REMOTE_SOCKET` to test an explicit socket override, `SBXCTL_LIVE_SSH_CONFIG` for an alternate SSH config, or `SBXCTL_LIVE_ARCH` to assert the guest architecture.
 
 ## License
 
