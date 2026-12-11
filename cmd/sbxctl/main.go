@@ -19,12 +19,13 @@ import (
 )
 
 const help = `Usage:
-  sbxctl context create NAME --socket PATH [--ssh HOST] [--ssh-config FILE]
+  sbxctl context create NAME [--ssh HOST] [--socket PATH] [--ssh-config FILE]
   sbxctl context ls [--json]
   sbxctl context use NAME
   sbxctl [--context NAME] ls [--json]
   sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
 
+SSH contexts discover the socket unless --socket is set. Local contexts require --socket.
 Context selection: --context, SANDBOX_CONTEXT, then context use.
 Run streams output from a disposable sandbox and returns the guest exit code.
 `
@@ -100,7 +101,7 @@ func (a application) run(ctx context.Context, args []string) (int, error) {
 		return codeFor(err), err
 	}
 	if args[0] == "context" {
-		err := a.contextCommand(args[1:])
+		err := a.contextCommand(ctx, args[1:])
 		return codeFor(err), err
 	}
 	explicit := ""
@@ -200,14 +201,14 @@ func codeFor(err error) int {
 	return 0
 }
 
-func (a application) contextCommand(args []string) error {
+func (a application) contextCommand(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: sbxctl context create|ls|use")
 	}
 	switch args[0] {
 	case "create":
 		if len(args) < 2 {
-			return errors.New("usage: sbxctl context create NAME --socket PATH [--ssh HOST] [--ssh-config FILE]")
+			return errors.New("usage: sbxctl context create NAME [--ssh HOST] [--socket PATH] [--ssh-config FILE]")
 		}
 		f := flags("context create")
 		config := sbxctl.Endpoint{}
@@ -220,10 +221,17 @@ func (a application) contextCommand(args []string) error {
 		if f.NArg() != 0 {
 			return errors.New("unexpected context create arguments")
 		}
+		if _, err := a.store.path(args[1]); err != nil {
+			return err
+		}
+		config, err := config.ResolveSocket(ctx)
+		if err != nil {
+			return err
+		}
 		if err := a.store.create(args[1], config); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintln(a.stdout, args[1])
+		_, err = fmt.Fprintln(a.stdout, args[1])
 		return err
 	case "use":
 		if len(args) != 2 {
