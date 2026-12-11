@@ -28,6 +28,12 @@ func (a application) managementCommand(args []string) (sdkCommand, error) {
 		return a.createCommand(args[1:])
 	case "inspect", "start", "stop", "rm", "ttl":
 		return a.sandboxCommand(args)
+	case "exec":
+		return a.execCommand(args[1:])
+	case "attach":
+		return a.attachCommand(args[1:])
+	case "process", "signal":
+		return a.processCommand(args)
 	default:
 		return nil, fmt.Errorf("unknown command %q; run sbxctl --help", args[0])
 	}

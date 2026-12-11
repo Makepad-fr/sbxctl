@@ -27,6 +27,10 @@ const help = `Usage:
   sbxctl [--context NAME] create NAME [--kit REF]
   sbxctl [--context NAME] inspect|start|stop|rm SANDBOX
   sbxctl [--context NAME] ttl SANDBOX DURATION
+  sbxctl [--context NAME] exec SANDBOX [--tty] [--detach] [--timeout DURATION] -- COMMAND [ARG ...]
+  sbxctl [--context NAME] attach SANDBOX PROCESS [--tty] [--timeout DURATION]
+  sbxctl [--context NAME] process ls SANDBOX
+  sbxctl [--context NAME] signal SANDBOX PROCESS SIGNAL
   sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
 
 SSH contexts discover the socket unless --socket is set. Local contexts require --socket.
