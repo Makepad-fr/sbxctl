@@ -63,9 +63,40 @@ Select a context with `--context NAME` before the command, via `SANDBOX_CONTEXT`
 
 `run` creates a sandbox with no workspace mount or automatic credential binding, streams stdout and stderr separately, returns the guest exit code, and deletes the sandbox. `--kit REF` chooses a kit. `--timeout SECONDS` sets the guest command deadline, which defaults to 60 seconds.
 
+## Manage a persistent sandbox
+
+Use the selected context or pass `--context NAME` before the command. The daemon must be running and expose the relevant SDK features.
+
+```sh
+sbxctl create dev --kit docker.io/sbx/shell:latest
+sbxctl inspect dev
+sbxctl exec dev -- uname -sm
+sbxctl ttl dev 30m
+sbxctl stop dev
+sbxctl start dev
+sbxctl rm dev
+```
+
+`create` prints the sandbox ID. Use the ID when multiple sandboxes share a name. `ttl` resets the deadline to the given duration from now.
+
+| Task | Commands |
+| --- | --- |
+| Start an interactive shell | `sbxctl exec dev --tty -- sh` |
+| Start a process and attach later | `sbxctl exec dev --tty --detach -- sh` prints a process ID. Use `sbxctl attach dev PROCESS --tty` to connect. |
+| Inspect or signal processes | `sbxctl process ls dev`, `sbxctl signal dev PROCESS TERM` |
+| Publish and remove a TCP port on the sandbox host | `sbxctl port publish dev 8080`, `sbxctl port ls dev`, `sbxctl port inspect dev 8080`, `sbxctl port rm dev 8080` |
+| Manage persistent volumes | `sbxctl volume create NAME`, `sbxctl volume ls`, `sbxctl volume inspect ID`, `sbxctl volume rename ID NAME`, `sbxctl volume rm ID` |
+| Attach a volume when creating a sandbox | Use `sbxctl create NAME --kit REF --volume /sandbox/path=VOLUME_ID` with an optional volume path declared by the kit. |
+| Inspect a kit or kit combination | `sbxctl kit resolve REF [REF ...]` |
+| Manage stored secrets | `sbxctl secret ls`, `sbxctl secret inspect ID`, `sbxctl secret domains ID`, `sbxctl secret approve ID DOMAIN` |
+
+`sbxctl exec` returns the guest exit code. Use `--timeout 30s` to bound an execution or attachment. Without `--tty`, `attach` follows output. With `--tty`, it connects the local terminal to a process that was started with a terminal.
+
+To create a token secret, pipe the value to `sbxctl secret create NAME --service SERVICE`. For a custom header secret, pipe the value to `sbxctl secret create NAME --host DOMAIN --header HEADER`. To bind a stored credential at sandbox creation, use `--credential SERVICE=ID` with a service declared by the kit. Automatic credential binding is disabled.
+
 ## Use sbxctl as a Go library
 
-Import `github.com/Makepad-fr/sbxctl` to use the client in your own Go module. Pass an endpoint directly to `NewClient`, then use `List` or `Run`. The library works independently of the CLI and its saved contexts. Leave `Host` empty to use a local socket.
+Import `github.com/Makepad-fr/sbxctl` to use the client in your own Go module. Pass an endpoint directly to `NewClient`, then use `List` or `Run`. The library works independently of the CLI and its saved contexts. Use `client.WithSDK(ctx, action)` for the official Docker Go SDK operations through the same endpoint. Finish SDK requests and streams before the callback returns so the SSH tunnel stays open. Leave `Host` empty to use a local socket.
 
 ```go
 package main
