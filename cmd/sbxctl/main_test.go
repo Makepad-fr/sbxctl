@@ -59,3 +59,35 @@ func TestCLI(t *testing.T) {
 		}
 	}
 }
+
+func TestManagementRejectsInvalidArgumentsBeforeDialing(t *testing.T) {
+	store := contextStore(t.TempDir())
+	if err := store.create("test", sbxctl.Endpoint{Socket: "/tmp/example.sock"}); err != nil {
+		t.Fatal(err)
+	}
+	app := application{
+		store: store, envContext: "test", stdout: io.Discard, stderr: io.Discard,
+		newClient: func(sbxctl.Endpoint) (sandboxClient, error) {
+			t.Fatal("invalid arguments reached the daemon client")
+			return nil, nil
+		},
+	}
+	for _, args := range [][]string{
+		{"create", "dev", "--volume", "relative=vol1"},
+		{"create", "dev", "--credential", "missing-id"},
+		{"ttl", "dev", "-1m"},
+		{"exec", "dev", "echo"},
+		{"exec", "dev", "--timeout", "-1s", "--", "echo"},
+		{"attach", "dev"},
+		{"signal", "dev", "proc1", "invalid"},
+		{"port", "publish", "dev", "65536"},
+		{"volume", "rename", "vol1"},
+		{"kit", "resolve", "--help"},
+		{"secret", "create", "token"},
+		{"secret", "create", "token", "--service", "github", "--host", "example.invalid"},
+	} {
+		if code, err := app.run(t.Context(), args); code != 1 || err == nil {
+			t.Errorf("%v: want an argument error, got code %d, error %v", args, code, err)
+		}
+	}
+}
