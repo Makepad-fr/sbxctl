@@ -2,9 +2,9 @@
 
 An independent Go CLI and library for Docker Sandboxes. Save named contexts for a local daemon or a daemon on a host you manage, then list sandboxes or run a command in a disposable sandbox.
 
-Use a saved SSH context to list and run sandboxes from your laptop. The SSH terminal shows the sandbox appearing during the run and disappearing when the command exits.
+Create and select an SSH context, then list sandboxes and run a command from your laptop. The SSH terminal shows the sandbox appearing during the run and disappearing when the command exits.
 
-![The client lists contexts, selects build-box, lists sandboxes, and runs a command. The SSH host shows the sandbox during the run and confirms cleanup.](docs/usage.gif)
+![The client creates and lists SSH contexts, selects build-box, lists sandboxes, and runs a command. The SSH host shows the sandbox during the run and confirms cleanup.](docs/usage.gif)
 
 ## Install
 
