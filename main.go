@@ -1,0 +1,249 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"text/tabwriter"
+	"time"
+)
+
+const help = `Usage:
+  sbxctl context create NAME --socket PATH
+  sbxctl context ls [--json]
+  sbxctl context use NAME
+  sbxctl [--context NAME] ls [--json]
+  sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
+
+Context selection: --context, SANDBOX_CONTEXT, then context use.
+Run streams output from a disposable sandbox and returns the guest exit code.
+`
+
+func main() {
+	os.Exit(entry())
+}
+
+func entry() int {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	go func() {
+		select {
+		case sig := <-signals:
+			cancel(interrupted{sig})
+		case <-ctx.Done():
+		}
+	}()
+	home := os.Getenv("XDG_CONFIG_HOME")
+	if home == "" {
+		var err error
+		home, err = os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		home = filepath.Join(home, ".config")
+	}
+	app := application{contextStore(filepath.Join(home, "sandbox-context")), os.Getenv("SANDBOX_CONTEXT"), os.Stdout, os.Stderr, newBackend}
+	code, err := app.run(ctx, os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
+	var stopped interrupted
+	if errors.As(context.Cause(ctx), &stopped) {
+		return 128 + int(stopped.Signal.(syscall.Signal))
+	}
+	return code
+}
+
+type interrupted struct{ os.Signal }
+
+func (i interrupted) Error() string { return "interrupted by " + i.String() }
+
+type application struct {
+	store          contextStore
+	envContext     string
+	stdout, stderr io.Writer
+	backend        func(string) (backend, error)
+}
+
+func flags(name string) *flag.FlagSet {
+	f := flag.NewFlagSet(name, flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	return f
+}
+
+func (a application) run(ctx context.Context, args []string) (int, error) {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
+		_, err := fmt.Fprint(a.stdout, help)
+		return codeFor(err), err
+	}
+	if args[0] == "context" {
+		err := a.contextCommand(args[1:])
+		return codeFor(err), err
+	}
+	explicit := ""
+	if args[0] == "--context" {
+		if len(args) < 3 || args[1] == "" {
+			return 1, errors.New("--context requires a name and a command")
+		}
+		explicit, args = args[1], args[2:]
+	}
+	var listJSON bool
+	var kit string
+	var timeout time.Duration
+	var command []string
+	switch args[0] {
+	case "ls":
+		f := flags("ls")
+		f.BoolVar(&listJSON, "json", false, "")
+		if err := f.Parse(args[1:]); err != nil {
+			return 1, err
+		}
+		if f.NArg() != 0 {
+			return 1, errors.New("usage: sbxctl ls [--json]")
+		}
+	case "run":
+		f := flags("run")
+		f.StringVar(&kit, "kit", "", "")
+		seconds := f.String("timeout", "60", "")
+		separator := 1
+		for separator < len(args) && args[separator] != "--" {
+			separator++
+		}
+		if separator >= len(args)-1 {
+			return 1, errors.New("usage: sbxctl run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]")
+		}
+		if err := f.Parse(args[1:separator]); err != nil {
+			return 1, err
+		}
+		if f.NArg() != 0 {
+			return 1, errors.New("place the command after --")
+		}
+		n, err := strconv.ParseInt(*seconds, 10, 64)
+		if err != nil || n <= 0 || n > int64((1<<63-1)/time.Second) {
+			return 1, errors.New("--timeout requires a positive whole number of seconds")
+		}
+		timeout, command = time.Duration(n)*time.Second, args[separator+1:]
+	default:
+		return 1, fmt.Errorf("unknown command %q; run sbxctl --help", args[0])
+	}
+	name, err := selectedContext(a.store, explicit, a.envContext)
+	if err != nil {
+		return 1, err
+	}
+	config, err := a.store.read(name)
+	if err != nil {
+		return 1, err
+	}
+	code := 0
+	err = withEndpoint(ctx, config, func(socket string) error {
+		client, err := a.backend(socket)
+		if err != nil {
+			return err
+		}
+		if command != nil {
+			code, err = runBox(ctx, client, kit, command, timeout, a.stdout, a.stderr)
+			return err
+		}
+		listCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		entries, err := client.List(listCtx)
+		if err != nil {
+			return err
+		}
+		if listJSON {
+			return json.NewEncoder(a.stdout).Encode(entries)
+		}
+		tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "NAME\tID\tSTATUS")
+		for _, item := range entries {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", item.Name, item.ID, item.Status)
+		}
+		return tw.Flush()
+	})
+	if err != nil {
+		return 1, fmt.Errorf("context %q: %w", name, err)
+	}
+	return code, nil
+}
+
+func codeFor(err error) int {
+	if err != nil {
+		return 1
+	}
+	return 0
+}
+
+func (a application) contextCommand(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: sbxctl context create|ls|use")
+	}
+	switch args[0] {
+	case "create":
+		if len(args) < 2 {
+			return errors.New("usage: sbxctl context create NAME --socket PATH")
+		}
+		f := flags("context create")
+		config := endpointConfig{}
+		f.StringVar(&config.Socket, "socket", "", "")
+		if err := f.Parse(args[2:]); err != nil {
+			return err
+		}
+		if f.NArg() != 0 {
+			return errors.New("unexpected context create arguments")
+		}
+		if err := a.store.create(args[1], config); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(a.stdout, args[1])
+		return err
+	case "use":
+		if len(args) != 2 {
+			return errors.New("usage: sbxctl context use NAME")
+		}
+		if err := a.store.use(args[1]); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(a.stdout, args[1])
+		return err
+	case "ls":
+		f := flags("context ls")
+		asJSON := f.Bool("json", false, "")
+		if err := f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if f.NArg() != 0 {
+			return errors.New("usage: sbxctl context ls [--json]")
+		}
+		entries, err := a.store.list()
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return json.NewEncoder(a.stdout).Encode(entries)
+		}
+		tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "NAME\tTYPE\tENDPOINT")
+		for _, entry := range entries {
+			name := entry.Name
+			if entry.Active {
+				name += " *"
+			}
+			fmt.Fprintf(tw, "%s\tlocal\t%s\n", name, entry.Socket)
+		}
+		return tw.Flush()
+	default:
+		return fmt.Errorf("unknown context command %q", args[0])
+	}
+}
