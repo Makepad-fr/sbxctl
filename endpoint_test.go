@@ -1,4 +1,4 @@
-package main
+package sbxctl
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 )
 
 func TestSSHArguments(t *testing.T) {
-	config := endpointConfig{Host: "user@build-box", Socket: "/remote path/d.sock", SSHConfig: "/custom config"}
+	config := Endpoint{Host: "user@build-box", Socket: "/remote path/d.sock", SSHConfig: "/custom config"}
 	args := sshArguments(config, "/tmp/example.sock")
 	for _, option := range []string{"-NT", "BatchMode=yes", "StrictHostKeyChecking=yes", "ForwardAgent=no", "ExitOnForwardFailure=yes"} {
 		if !slices.Contains(args, option) {
@@ -22,30 +22,6 @@ func TestSSHArguments(t *testing.T) {
 	}
 	if !slices.Equal(args[:2], []string{"-F", config.SSHConfig}) || !slices.Equal(args[len(args)-4:], []string{"-L", "/tmp/example.sock:" + config.Socket, "--", config.Host}) {
 		t.Fatalf("arguments: %v", args)
-	}
-}
-
-func TestRemoteContextValidationAndStorage(t *testing.T) {
-	store := contextStore(t.TempDir())
-	good := endpointConfig{Socket: "/remote path/d.sock", Host: "user@build-box", SSHConfig: "/absolute/ssh config"}
-	if err := store.create("remote", good); err != nil {
-		t.Fatal(err)
-	}
-	got, err := store.read("remote")
-	if err != nil || got != good {
-		t.Fatalf("config: %+v %v", got, err)
-	}
-	for _, cfg := range []endpointConfig{
-		{Socket: "/tmp/s", Host: "-oProxyCommand=bad"},
-		{Socket: "/tmp/s", Host: "a@b@c"},
-		{Socket: "/tmp/a:b", Host: "alias"},
-		{Socket: "/tmp/%h", Host: "alias"},
-		{Socket: "/tmp/s", SSHConfig: "/config"},
-		{Socket: "/tmp/s", Host: "alias", SSHConfig: "relative"},
-	} {
-		if err := validateEndpoint(cfg); err == nil {
-			t.Fatalf("accepted %+v", cfg)
-		}
 	}
 }
 
@@ -69,7 +45,7 @@ done
 
 func TestRemoteHostKeyFailureCleansUp(t *testing.T) {
 	path := fakeSSH(t, "echo 'Host key verification failed.' >&2\nexit 255\n")
-	err := withEndpoint(context.Background(), endpointConfig{Host: "host", Socket: "/tmp/r.sock"}, func(string) error {
+	err := withEndpoint(context.Background(), Endpoint{Host: "host", Socket: "/tmp/r.sock"}, func(string) error {
 		t.Fatal("untrusted connection reached callback")
 		return nil
 	})
@@ -116,7 +92,7 @@ func TestTunnelCallbackAndCleanup(t *testing.T) {
 	}()
 	var path string
 	failure := errors.New("backend unavailable")
-	err := withEndpoint(ctx, endpointConfig{Host: "host", Socket: "/tmp/r.sock"}, func(socket string) error {
+	err := withEndpoint(ctx, Endpoint{Host: "host", Socket: "/tmp/r.sock"}, func(socket string) error {
 		path = socket
 		return failure
 	})

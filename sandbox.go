@@ -1,4 +1,4 @@
-package main
+package sbxctl
 
 import (
 	"context"
@@ -12,7 +12,8 @@ import (
 	sbx "github.com/docker/sandbox-sdk/go"
 )
 
-type listedSandbox struct {
+// Sandbox describes a sandbox returned in the daemon inventory.
+type Sandbox struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
@@ -25,7 +26,7 @@ type box interface {
 }
 
 type backend interface {
-	List(context.Context) ([]listedSandbox, error)
+	List(context.Context) ([]Sandbox, error)
 	Create(context.Context, string, string) (box, error)
 }
 
@@ -40,13 +41,13 @@ func newBackend(socket string) (backend, error) {
 	return sdkBackend{client}, nil
 }
 
-func (b sdkBackend) List(ctx context.Context) ([]listedSandbox, error) {
-	result := []listedSandbox{}
+func (b sdkBackend) List(ctx context.Context) ([]Sandbox, error) {
+	result := []Sandbox{}
 	for item, err := range b.client.Sandboxes.List(ctx, sbx.SandboxListOptions{}) {
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, listedSandbox{item.ID(), item.DisplayName(), string(item.Status())})
+		result = append(result, Sandbox{item.ID(), item.DisplayName(), string(item.Status())})
 	}
 	return result, nil
 }

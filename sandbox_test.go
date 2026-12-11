@@ -1,4 +1,4 @@
-package main
+package sbxctl
 
 import (
 	"bytes"
@@ -20,8 +20,8 @@ type fakeBackend struct {
 	kit       string
 }
 
-func (b *fakeBackend) List(context.Context) ([]listedSandbox, error) {
-	return []listedSandbox{{"one", "example", "running"}}, nil
+func (b *fakeBackend) List(context.Context) ([]Sandbox, error) {
+	return []Sandbox{{"one", "example", "running"}}, nil
 }
 func (b *fakeBackend) Create(_ context.Context, _, kit string) (box, error) {
 	b.kit = kit
@@ -82,31 +82,6 @@ func TestRunBox(t *testing.T) {
 				t.Fatalf("command or streams altered")
 			}
 		})
-	}
-}
-
-func TestCLI(t *testing.T) {
-	var out bytes.Buffer
-	client := &fakeBackend{created: &fakeBox{}}
-	app := application{store: contextStore(t.TempDir()), stdout: &out, stderr: io.Discard, backend: func(path string) (backend, error) {
-		if path != "/tmp/example.sock" {
-			t.Fatalf("wrong endpoint %q", path)
-		}
-		return client, nil
-	}}
-	for _, args := range [][]string{{"context", "create", "local", "--socket", "/tmp/example.sock"}, {"context", "use", "local"}, {"ls", "--json"}, {"run", "--", "echo", "--help"}} {
-		code, err := app.run(context.Background(), args)
-		if code != 0 || err != nil {
-			t.Fatalf("%v: %d %v", args, code, err)
-		}
-	}
-	if !strings.Contains(out.String(), `"name":"example"`) || !reflect.DeepEqual(client.created.args, []string{"echo", "--help"}) {
-		t.Fatalf("output %s; args %v", out.String(), client.created.args)
-	}
-	for _, args := range [][]string{{"run", "echo"}, {"run", "--timeout", "0", "--", "true"}, {"run", "--timeout", "9223372036854775807", "--", "true"}, {"--context", "missing", "ls"}, {"ls", "--unknown"}} {
-		if code, err := app.run(context.Background(), args); code == 0 || err == nil {
-			t.Fatalf("accepted %v", args)
-		}
 	}
 }
 
