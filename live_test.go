@@ -21,6 +21,14 @@ func TestLive(t *testing.T) {
 	verifyLive(t, endpointConfig{Socket: socket})
 }
 
+func TestLiveSSH(t *testing.T) {
+	config := endpointConfig{Host: os.Getenv("SBXCTL_LIVE_SSH"), Socket: os.Getenv("SBXCTL_LIVE_REMOTE_SOCKET"), SSHConfig: os.Getenv("SBXCTL_LIVE_SSH_CONFIG")}
+	if config.Host == "" || config.Socket == "" {
+		t.Skip("set SBXCTL_LIVE_SSH and SBXCTL_LIVE_REMOTE_SOCKET")
+	}
+	verifyLive(t, config)
+}
+
 func verifyLive(t *testing.T, config endpointConfig) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
