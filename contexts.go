@@ -152,12 +152,22 @@ func selectedContext(store contextStore, explicit, env string) (string, error) {
 	return name, nil
 }
 
+var sshHost = regexp.MustCompile(`^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
 func validateEndpoint(config endpointConfig) error {
 	if !filepath.IsAbs(config.Socket) || strings.ContainsAny(config.Socket, "\r\n\x00") {
 		return errors.New("--socket requires an absolute Unix socket path")
 	}
-	if config.Host != "" || config.SSHConfig != "" {
-		return errors.New("this build accepts local socket contexts")
+	if config.Host != "" {
+		if !sshHost.MatchString(config.Host) {
+			return errors.New("--ssh requires a hostname or SSH config alias, optionally prefixed with a username")
+		}
+		if strings.ContainsAny(config.Socket, ":%") {
+			return errors.New("remote socket paths cannot contain colons or percent signs")
+		}
+	}
+	if config.SSHConfig != "" && (config.Host == "" || !filepath.IsAbs(config.SSHConfig) || strings.ContainsAny(config.SSHConfig, "\r\n\x00")) {
+		return errors.New("--ssh-config requires --ssh and an absolute SSH config path")
 	}
 	return nil
 }

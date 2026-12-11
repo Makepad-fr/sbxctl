@@ -17,7 +17,7 @@ import (
 )
 
 const help = `Usage:
-  sbxctl context create NAME --socket PATH
+  sbxctl context create NAME --socket PATH [--ssh HOST] [--ssh-config FILE]
   sbxctl context ls [--json]
   sbxctl context use NAME
   sbxctl [--context NAME] ls [--json]
@@ -192,11 +192,13 @@ func (a application) contextCommand(args []string) error {
 	switch args[0] {
 	case "create":
 		if len(args) < 2 {
-			return errors.New("usage: sbxctl context create NAME --socket PATH")
+			return errors.New("usage: sbxctl context create NAME --socket PATH [--ssh HOST] [--ssh-config FILE]")
 		}
 		f := flags("context create")
 		config := endpointConfig{}
 		f.StringVar(&config.Socket, "socket", "", "")
+		f.StringVar(&config.Host, "ssh", "", "")
+		f.StringVar(&config.SSHConfig, "ssh-config", "", "")
 		if err := f.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -240,7 +242,11 @@ func (a application) contextCommand(args []string) error {
 			if entry.Active {
 				name += " *"
 			}
-			fmt.Fprintf(tw, "%s\tlocal\t%s\n", name, entry.Socket)
+			kind, target := "local", entry.Socket
+			if entry.Host != "" {
+				kind, target = "ssh", entry.Host+":"+entry.Socket
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", name, kind, target)
 		}
 		return tw.Flush()
 	default:
