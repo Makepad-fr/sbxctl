@@ -24,13 +24,19 @@ const help = `Usage:
   sbxctl context ls [--json]
   sbxctl context use NAME
   sbxctl [--context NAME] ls [--json]
-  sbxctl [--context NAME] create NAME [--kit REF]
+  sbxctl [--context NAME] create NAME [--kit REF] [--volume PATH=ID] [--credential SERVICE=ID]
   sbxctl [--context NAME] inspect|start|stop|rm SANDBOX
   sbxctl [--context NAME] ttl SANDBOX DURATION
   sbxctl [--context NAME] exec SANDBOX [--tty] [--detach] [--timeout DURATION] -- COMMAND [ARG ...]
   sbxctl [--context NAME] attach SANDBOX PROCESS [--tty] [--timeout DURATION]
   sbxctl [--context NAME] process ls SANDBOX
   sbxctl [--context NAME] signal SANDBOX PROCESS SIGNAL
+  sbxctl [--context NAME] port ls SANDBOX
+  sbxctl [--context NAME] port publish|inspect|rm SANDBOX PORT
+  sbxctl [--context NAME] volume ls
+  sbxctl [--context NAME] volume create NAME
+  sbxctl [--context NAME] volume inspect|rm ID
+  sbxctl [--context NAME] volume rename ID NAME
   sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
 
 SSH contexts discover the socket unless --socket is set. Local contexts require --socket.
