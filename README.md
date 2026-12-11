@@ -6,14 +6,21 @@ An independent Go CLI and library for Docker Sandboxes. Save named contexts for 
 
 The recording uses a live loopback SSH connection to an isolated Docker Sandboxes daemon.
 
-## Build
+## Install
 
-On macOS or Linux, install Go 1.27 or later and run these commands from the source directory.
+On your macOS or Linux client, install Go 1.27 or later, then run:
 
 ```sh
-go build -o sbxctl ./cmd/sbxctl
-./sbxctl --help
+go install github.com/Makepad-fr/sbxctl/cmd/sbxctl@main
 ```
+
+Add Go's binary directory to your `PATH`. This is the directory reported by `go env GOBIN` or, if that is empty, the `bin` directory under the first path reported by `go env GOPATH`. Check the installation with:
+
+```sh
+sbxctl --help
+```
+
+## Set up the sandbox host
 
 The machine that hosts the sandboxes needs a running [Docker Sandboxes daemon](https://docs.docker.com/ai/sandboxes/install/) with the experimental local API enabled. The examples were tested with [sbx v0.56.0](https://github.com/docker/sbx-releases/releases/tag/v0.56.0). The [Docker Sandboxes Go SDK](https://github.com/docker/sandbox-sdk) is experimental and may change between releases.
 
@@ -33,11 +40,11 @@ For a remote host, configure a working OpenSSH alias and verify its host key. Th
 
 ```sh
 SBX_SOCKET=/absolute/path/to/sandboxd.sock
-./sbxctl context create build-box --ssh build-box --socket "$SBX_SOCKET"
-./sbxctl context use build-box
-./sbxctl context ls
-./sbxctl run -- uname -sm
-./sbxctl ls
+sbxctl context create build-box --ssh build-box --socket "$SBX_SOCKET"
+sbxctl context use build-box
+sbxctl context ls
+sbxctl run -- uname -sm
+sbxctl ls
 ```
 
 sbxctl forwards the API through a temporary OpenSSH connection. The remote host only needs the Docker Sandboxes daemon and SSH. Add `--ssh-config FILE` to use a specific SSH config file. For a local context, leave out `--ssh` and use the local socket path.
