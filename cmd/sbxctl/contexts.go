@@ -9,18 +9,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-)
 
-type endpointConfig struct {
-	Socket    string `json:"socket"`
-	Host      string `json:"host,omitempty"`
-	SSHConfig string `json:"sshConfig,omitempty"`
-}
+	"github.com/Makepad-fr/sbxctl"
+)
 
 type namedContext struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
-	endpointConfig
+	sbxctl.Endpoint
 }
 
 type contextStore string
@@ -34,8 +30,8 @@ func (s contextStore) path(name string) (string, error) {
 	return filepath.Join(string(s), name+".json"), nil
 }
 
-func (s contextStore) read(name string) (endpointConfig, error) {
-	var config endpointConfig
+func (s contextStore) read(name string) (sbxctl.Endpoint, error) {
+	var config sbxctl.Endpoint
 	path, err := s.path(name)
 	if err != nil {
 		return config, err
@@ -50,7 +46,7 @@ func (s contextStore) read(name string) (endpointConfig, error) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		return config, fmt.Errorf("read context %q: %w", name, err)
 	}
-	if err := validateEndpoint(config); err != nil {
+	if err := config.Validate(); err != nil {
 		return config, fmt.Errorf("read context %q: %w", name, err)
 	}
 	return config, nil
@@ -64,12 +60,12 @@ func (s contextStore) active() (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
-func (s contextStore) create(name string, config endpointConfig) error {
+func (s contextStore) create(name string, config sbxctl.Endpoint) error {
 	path, err := s.path(name)
 	if err != nil {
 		return err
 	}
-	if err := validateEndpoint(config); err != nil {
+	if err := config.Validate(); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(string(s), 0o700); err != nil {
@@ -150,24 +146,4 @@ func selectedContext(store contextStore, explicit, env string) (string, error) {
 		return "", errors.New("no context selected; use sbxctl context create and context use")
 	}
 	return name, nil
-}
-
-var sshHost = regexp.MustCompile(`^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
-
-func validateEndpoint(config endpointConfig) error {
-	if !filepath.IsAbs(config.Socket) || strings.ContainsAny(config.Socket, "\r\n\x00") {
-		return errors.New("--socket requires an absolute Unix socket path")
-	}
-	if config.Host != "" {
-		if !sshHost.MatchString(config.Host) {
-			return errors.New("--ssh requires a hostname or SSH config alias, optionally prefixed with a username")
-		}
-		if strings.ContainsAny(config.Socket, ":%") {
-			return errors.New("remote socket paths cannot contain colons or percent signs")
-		}
-	}
-	if config.SSHConfig != "" && (config.Host == "" || !filepath.IsAbs(config.SSHConfig) || strings.ContainsAny(config.SSHConfig, "\r\n\x00")) {
-		return errors.New("--ssh-config requires --ssh and an absolute SSH config path")
-	}
-	return nil
 }

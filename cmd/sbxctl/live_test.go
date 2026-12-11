@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Makepad-fr/sbxctl"
 	"time"
 )
 
@@ -18,23 +20,23 @@ func TestLive(t *testing.T) {
 	if socket == "" {
 		t.Skip("set SBXCTL_LIVE_SOCKET for a live daemon")
 	}
-	verifyLive(t, endpointConfig{Socket: socket})
+	verifyLive(t, sbxctl.Endpoint{Socket: socket})
 }
 
 func TestLiveSSH(t *testing.T) {
-	config := endpointConfig{Host: os.Getenv("SBXCTL_LIVE_SSH"), Socket: os.Getenv("SBXCTL_LIVE_REMOTE_SOCKET"), SSHConfig: os.Getenv("SBXCTL_LIVE_SSH_CONFIG")}
+	config := sbxctl.Endpoint{Host: os.Getenv("SBXCTL_LIVE_SSH"), Socket: os.Getenv("SBXCTL_LIVE_REMOTE_SOCKET"), SSHConfig: os.Getenv("SBXCTL_LIVE_SSH_CONFIG")}
 	if config.Host == "" || config.Socket == "" {
 		t.Skip("set SBXCTL_LIVE_SSH and SBXCTL_LIVE_REMOTE_SOCKET")
 	}
 	verifyLive(t, config)
 }
 
-func verifyLive(t *testing.T, config endpointConfig) {
+func verifyLive(t *testing.T, config sbxctl.Endpoint) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	app := application{store: contextStore(t.TempDir()), stdout: &stdout, stderr: &stderr, backend: newBackend}
+	app := application{store: contextStore(t.TempDir()), stdout: &stdout, stderr: &stderr, newClient: newClient}
 	if err := app.store.create("live", config); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +53,7 @@ func verifyLive(t *testing.T, config endpointConfig) {
 	inventory := func() map[string]bool {
 		t.Helper()
 		code, data, _ := run("ls", "--json")
-		var boxes []listedSandbox
+		var boxes []sbxctl.Sandbox
 		if code != 0 || json.Unmarshal([]byte(data), &boxes) != nil {
 			t.Fatalf("ls: %d %q", code, data)
 		}

@@ -1,61 +1,106 @@
 # sbxctl
 
-Private Go command-line client for Docker Sandboxes. It uses Docker's experimental Go SDK and the daemon's `/v0` API.
+An independent Go CLI and library for Docker Sandboxes. Save named contexts for a local daemon or a daemon on a host you manage, then list sandboxes or run a command in a disposable sandbox.
 
-## Setup
 
-Requires Go 1.27 or later and a Unix Docker Sandboxes daemon with its experimental runtime and public API enabled. The integration tests use sbx 0.56.0. Use a dedicated test daemon while evaluating this API. Sandboxes created under the experimental runtime can have compatibility constraints when switching runtime versions.
+## Build
+
+On macOS or Linux, install Go 1.27 or later and run these commands from the source directory.
 
 ```sh
-go build -o sbxctl .
-./sbxctl context create laptop --socket '/absolute/path/to/sandboxd.sock'
-./sbxctl context use laptop
-./sbxctl context ls
-./sbxctl ls
-./sbxctl run -- uname -sm
+go build -o sbxctl ./cmd/sbxctl
+./sbxctl --help
 ```
 
-Use the socket path from `sbx daemon status`, without the `unix://` prefix. Select a context per command with `--context NAME` or set `SANDBOX_CONTEXT`. Explicit selection wins over the environment variable, which wins over the saved selection. Contexts are kept in `$XDG_CONFIG_HOME/sandbox-context` or `~/.config/sandbox-context` and preserve the original private prototype's format.
+The machine that hosts the sandboxes needs a running [Docker Sandboxes daemon](https://docs.docker.com/ai/sandboxes/install/) with the experimental local API enabled. The examples were tested with [sbx v0.56.0](https://github.com/docker/sbx-releases/releases/tag/v0.56.0). The [Docker Sandboxes Go SDK](https://github.com/docker/sandbox-sdk) is experimental and may change between releases.
 
-## Remote hosts
-
-The remote host must have its own running daemon with the experimental runtime and API enabled. Configure an SSH alias, key authentication, and a verified host key first. The SSH account needs Unix-socket access, and the server must permit Unix-socket forwarding.
-
-For the dedicated sbx 0.56.0 daemon used in validation, the settings were:
+On a dedicated test daemon running sbx v0.56.0, enable the API and restart the daemon. Use the socket path reported by `sbx daemon status`, without a `unix://` prefix.
 
 ```sh
 sbx settings set platform.allowExperimentalFeatures true
 sbx settings set feature.runtime-backend true
 sbx settings set feature.public-api true
 sbx daemon restart
+sbx daemon status
 ```
 
-The daemon must report a running Runtime backend. Enable these settings on the daemon host rather than on the client machine.
+## Use the CLI
+
+For a remote host, configure a working OpenSSH alias and verify its host key. The SSH account needs access to the daemon socket, and the server needs to allow Unix socket forwarding. Substitute your SSH alias and the socket path **on the remote host**.
 
 ```sh
-./sbxctl context create build-box --ssh build-box --socket /absolute/remote/path/to/sandboxd.sock
+SBX_SOCKET=/absolute/path/to/sandboxd.sock
+./sbxctl context create build-box --ssh build-box --socket "$SBX_SOCKET"
 ./sbxctl context use build-box
-./sbxctl ls --json
+./sbxctl context ls
 ./sbxctl run -- uname -sm
+./sbxctl ls
 ```
 
-All API calls run from the client through a temporary OpenSSH Unix-socket forward. There is no remote CLI command or server-side sbxctl installation. Use `--ssh-config /absolute/path` when you need an alternate SSH configuration file.
+sbxctl forwards the API through a temporary OpenSSH connection. The remote host only needs the Docker Sandboxes daemon and SSH. Add `--ssh-config FILE` to use a specific SSH config file. For a local context, leave out `--ssh` and use the local socket path.
 
-## Execution
+Select a context with `--context NAME` before the command, via `SANDBOX_CONTEXT`, or with `context use`, in that order. Both list commands support `--json`. Contexts are saved under `$XDG_CONFIG_HOME/sandbox-context` or `~/.config/sandbox-context`.
 
-Both listings accept `--json`. `run` creates a disposable mountless sandbox, writes stdout and stderr separately, returns the command's exit code and deletes the sandbox. The command deadline defaults to 60 seconds and can be changed with `--timeout SECONDS`. `--kit REF` selects a workload kit. Automatic credential binding is disabled. Start with a shell workload for commands that need no provider credentials.
+`run` creates a sandbox with no workspace mount or automatic credential binding, streams stdout and stderr separately, returns the guest exit code, and deletes the sandbox. `--kit REF` chooses a kit. `--timeout SECONDS` sets the guest command deadline, which defaults to 60 seconds.
+
+## Use sbxctl as a Go library
+
+Import `github.com/Makepad-fr/sbxctl` to use the client in your own Go module. Pass an endpoint directly to `NewClient`, then use `List` or `Run`. The library works independently of the CLI and its saved contexts. Leave `Host` empty to use a local socket.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/Makepad-fr/sbxctl"
+)
+
+func main() {
+	client, err := sbxctl.NewClient(sbxctl.Endpoint{
+		Host:   "build-box",
+		Socket: "/absolute/path/to/sandboxd.sock",
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	code, err := client.Run(context.Background(), []string{"uname", "-sm"}, sbxctl.RunOptions{
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(code)
+}
+```
+
+A nonzero guest exit code is a normal result. API, execution transport, and cleanup failures return a Go error.
+
+## Tests
 
 ```sh
 go test -race ./...
 go vet ./...
 ```
 
-To run the live integration tests against dedicated daemons:
+Run the live CLI integration tests against dedicated daemons. They run a command, check its output and exit status, and verify that the sandbox inventory is unchanged.
 
 ```sh
-SBXCTL_LIVE_SOCKET=/absolute/path/to/sandboxd.sock go test -run '^TestLive$' -v
+SBXCTL_LIVE_SOCKET=/absolute/path/to/sandboxd.sock \
+  go test ./cmd/sbxctl -run '^TestLive$' -v
+
 SBXCTL_LIVE_SSH=build-box SBXCTL_LIVE_REMOTE_SOCKET=/absolute/remote/path/to/sandboxd.sock \
-  go test -run '^TestLiveSSH$' -v
+  go test ./cmd/sbxctl -run '^TestLiveSSH$' -v
 ```
 
-Optionally set `SBXCTL_LIVE_SSH_CONFIG` for the SSH client or `SBXCTL_LIVE_ARCH` to assert the guest architecture. The live tests use a shell kit and compare the sandbox inventory before and after each run.
+Set `SBXCTL_LIVE_SSH_CONFIG` for an alternate SSH config or `SBXCTL_LIVE_ARCH` to assert the guest architecture.
+
+## License
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the Docker Sandboxes SDK attribution.

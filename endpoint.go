@@ -1,4 +1,4 @@
-package main
+package sbxctl
 
 import (
 	"context"
@@ -8,12 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
 )
 
-func sshArguments(config endpointConfig, local string) []string {
+func sshArguments(config Endpoint, local string) []string {
 	args := []string{}
 	if config.SSHConfig != "" {
 		args = append(args, "-F", config.SSHConfig)
@@ -45,7 +46,7 @@ func (d *diagnostics) Write(b []byte) (int, error) {
 	return n, nil
 }
 
-func withEndpoint(ctx context.Context, config endpointConfig, action func(string) error) (retErr error) {
+func withEndpoint(ctx context.Context, config Endpoint, action func(string) error) (retErr error) {
 	if config.Host == "" {
 		return action(config.Socket)
 	}
@@ -106,4 +107,34 @@ func withEndpoint(ctx context.Context, config endpointConfig, action func(string
 			}
 		}
 	}
+}
+
+// Endpoint identifies a Docker Sandboxes daemon. Socket is absolute on the
+// daemon host. With Host set, an OpenSSH Unix socket forward carries the API
+// traffic. SSHConfig optionally overrides the OpenSSH client configuration.
+type Endpoint struct {
+	Socket    string `json:"socket"`
+	Host      string `json:"host,omitempty"`
+	SSHConfig string `json:"sshConfig,omitempty"`
+}
+
+var sshHost = regexp.MustCompile(`^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// Validate checks that the endpoint can be used as a local or SSH socket.
+func (config Endpoint) Validate() error {
+	if !filepath.IsAbs(config.Socket) || strings.ContainsAny(config.Socket, "\r\n\x00") {
+		return errors.New("socket requires an absolute Unix socket path")
+	}
+	if config.Host != "" {
+		if !sshHost.MatchString(config.Host) {
+			return errors.New("SSH host requires a hostname or SSH config alias, optionally prefixed with a username")
+		}
+		if strings.ContainsAny(config.Socket, ":%") {
+			return errors.New("remote socket paths cannot contain colons or percent signs")
+		}
+	}
+	if config.SSHConfig != "" && (config.Host == "" || !filepath.IsAbs(config.SSHConfig) || strings.ContainsAny(config.SSHConfig, "\r\n\x00")) {
+		return errors.New("SSH config requires an SSH host and an absolute config path")
+	}
+	return nil
 }

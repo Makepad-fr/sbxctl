@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+
+	"github.com/Makepad-fr/sbxctl"
 )
 
 const help = `Usage:
@@ -54,7 +56,7 @@ func entry() int {
 		}
 		home = filepath.Join(home, ".config")
 	}
-	app := application{contextStore(filepath.Join(home, "sandbox-context")), os.Getenv("SANDBOX_CONTEXT"), os.Stdout, os.Stderr, newBackend}
+	app := application{contextStore(filepath.Join(home, "sandbox-context")), os.Getenv("SANDBOX_CONTEXT"), os.Stdout, os.Stderr, newClient}
 	code, err := app.run(ctx, os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -74,7 +76,16 @@ type application struct {
 	store          contextStore
 	envContext     string
 	stdout, stderr io.Writer
-	backend        func(string) (backend, error)
+	newClient      func(sbxctl.Endpoint) (sandboxClient, error)
+}
+
+type sandboxClient interface {
+	List(context.Context) ([]sbxctl.Sandbox, error)
+	Run(context.Context, []string, sbxctl.RunOptions) (int, error)
+}
+
+func newClient(endpoint sbxctl.Endpoint) (sandboxClient, error) {
+	return sbxctl.NewClient(endpoint)
 }
 
 func flags(name string) *flag.FlagSet {
@@ -146,36 +157,40 @@ func (a application) run(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	code := 0
-	err = withEndpoint(ctx, config, func(socket string) error {
-		client, err := a.backend(socket)
-		if err != nil {
-			return err
-		}
-		if command != nil {
-			code, err = runBox(ctx, client, kit, command, timeout, a.stdout, a.stderr)
-			return err
-		}
-		listCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		entries, err := client.List(listCtx)
-		if err != nil {
-			return err
-		}
-		if listJSON {
-			return json.NewEncoder(a.stdout).Encode(entries)
-		}
-		tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "NAME\tID\tSTATUS")
-		for _, item := range entries {
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", item.Name, item.ID, item.Status)
-		}
-		return tw.Flush()
-	})
+	code, err := a.execute(ctx, config, command, sbxctl.RunOptions{
+		Kit: kit, Timeout: timeout, Stdout: a.stdout, Stderr: a.stderr,
+	}, listJSON)
 	if err != nil {
 		return 1, fmt.Errorf("context %q: %w", name, err)
 	}
 	return code, nil
+}
+
+func (a application) execute(ctx context.Context, endpoint sbxctl.Endpoint, command []string, options sbxctl.RunOptions, listJSON bool) (int, error) {
+	client, err := a.newClient(endpoint)
+	if err != nil {
+		return 1, err
+	}
+	if command != nil {
+		return client.Run(ctx, command, options)
+	}
+	listCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	entries, err := client.List(listCtx)
+	if err != nil {
+		return 1, err
+	}
+	if listJSON {
+		err := json.NewEncoder(a.stdout).Encode(entries)
+		return codeFor(err), err
+	}
+	tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tID\tSTATUS")
+	for _, item := range entries {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", item.Name, item.ID, item.Status)
+	}
+	err = tw.Flush()
+	return codeFor(err), err
 }
 
 func codeFor(err error) int {
@@ -195,7 +210,7 @@ func (a application) contextCommand(args []string) error {
 			return errors.New("usage: sbxctl context create NAME --socket PATH [--ssh HOST] [--ssh-config FILE]")
 		}
 		f := flags("context create")
-		config := endpointConfig{}
+		config := sbxctl.Endpoint{}
 		f.StringVar(&config.Socket, "socket", "", "")
 		f.StringVar(&config.Host, "ssh", "", "")
 		f.StringVar(&config.SSHConfig, "ssh-config", "", "")
