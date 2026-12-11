@@ -2,9 +2,11 @@
 
 An independent Go CLI and library for Docker Sandboxes. Save named contexts for a local daemon or a daemon on a host you manage, then list sandboxes or run a command in a disposable sandbox.
 
-![Split-pane recording showing sbxctl on the client and the sandbox appearing and disappearing in the SSH host inventory](docs/usage.gif)
+With an SSH context already selected, run a command from your laptop. The SSH host starts the sandbox, sends the command output back, and removes the sandbox when the command exits.
 
-The recording uses a live loopback SSH connection to an isolated Docker Sandboxes daemon.
+![The laptop runs sbxctl and receives Linux command output. The SSH host lists the running sandbox, then shows an empty inventory after cleanup.](docs/usage.gif)
+
+Recorded over loopback SSH against a live Docker Sandboxes daemon.
 
 ## Install
 
