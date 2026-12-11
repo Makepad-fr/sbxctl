@@ -38,6 +38,10 @@ func (a application) managementCommand(args []string) (sdkCommand, error) {
 		return a.portCommand(args[1:])
 	case "volume":
 		return a.volumeCommand(args[1:])
+	case "kit":
+		return a.kitCommand(args[1:])
+	case "secret":
+		return a.secretCommand(args[1:])
 	default:
 		return nil, fmt.Errorf("unknown command %q; run sbxctl --help", args[0])
 	}
