@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Makepad-fr/sbxctl"
+	sbx "github.com/docker/sandbox-sdk/go"
 )
 
 type fakeClient struct {
@@ -24,6 +25,10 @@ func (c *fakeClient) Run(_ context.Context, args []string, options sbxctl.RunOpt
 	c.args = args
 	c.options = options
 	return 7, nil
+}
+
+func (c *fakeClient) WithSDK(context.Context, func(*sbx.Client) error) error {
+	panic("unexpected SDK call")
 }
 
 func TestCLI(t *testing.T) {

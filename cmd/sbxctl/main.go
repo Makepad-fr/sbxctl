@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Makepad-fr/sbxctl"
+	sbx "github.com/docker/sandbox-sdk/go"
 )
 
 const help = `Usage:
@@ -23,6 +24,9 @@ const help = `Usage:
   sbxctl context ls [--json]
   sbxctl context use NAME
   sbxctl [--context NAME] ls [--json]
+  sbxctl [--context NAME] create NAME [--kit REF]
+  sbxctl [--context NAME] inspect|start|stop|rm SANDBOX
+  sbxctl [--context NAME] ttl SANDBOX DURATION
   sbxctl [--context NAME] run [--kit REF] [--timeout SECONDS] -- COMMAND [ARG ...]
 
 SSH contexts discover the socket unless --socket is set. Local contexts require --socket.
@@ -83,6 +87,7 @@ type application struct {
 type sandboxClient interface {
 	List(context.Context) ([]sbxctl.Sandbox, error)
 	Run(context.Context, []string, sbxctl.RunOptions) (int, error)
+	WithSDK(context.Context, func(*sbx.Client) error) error
 }
 
 func newClient(endpoint sbxctl.Endpoint) (sandboxClient, error) {
@@ -111,6 +116,7 @@ func (a application) run(ctx context.Context, args []string) (int, error) {
 		}
 		explicit, args = args[1], args[2:]
 	}
+	var management sdkCommand
 	var listJSON bool
 	var kit string
 	var timeout time.Duration
@@ -148,7 +154,11 @@ func (a application) run(ctx context.Context, args []string) (int, error) {
 		}
 		timeout, command = time.Duration(n)*time.Second, args[separator+1:]
 	default:
-		return 1, fmt.Errorf("unknown command %q; run sbxctl --help", args[0])
+		var err error
+		management, err = a.managementCommand(args)
+		if err != nil {
+			return 1, err
+		}
 	}
 	name, err := selectedContext(a.store, explicit, a.envContext)
 	if err != nil {
@@ -158,20 +168,29 @@ func (a application) run(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	code, err := a.execute(ctx, config, command, sbxctl.RunOptions{
-		Kit: kit, Timeout: timeout, Stdout: a.stdout, Stderr: a.stderr,
-	}, listJSON)
+	client, err := a.newClient(config)
+	if err != nil {
+		return 1, fmt.Errorf("context %q: %w", name, err)
+	}
+	var code int
+	if management != nil {
+		err = client.WithSDK(ctx, func(sdk *sbx.Client) error {
+			var runErr error
+			code, runErr = management(ctx, sdk)
+			return runErr
+		})
+	} else {
+		code, err = a.execute(ctx, client, command, sbxctl.RunOptions{
+			Kit: kit, Timeout: timeout, Stdout: a.stdout, Stderr: a.stderr,
+		}, listJSON)
+	}
 	if err != nil {
 		return 1, fmt.Errorf("context %q: %w", name, err)
 	}
 	return code, nil
 }
 
-func (a application) execute(ctx context.Context, endpoint sbxctl.Endpoint, command []string, options sbxctl.RunOptions, listJSON bool) (int, error) {
-	client, err := a.newClient(endpoint)
-	if err != nil {
-		return 1, err
-	}
+func (a application) execute(ctx context.Context, client sandboxClient, command []string, options sbxctl.RunOptions, listJSON bool) (int, error) {
 	if command != nil {
 		return client.Run(ctx, command, options)
 	}
